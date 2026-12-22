@@ -1,4 +1,10 @@
-export type DiffKind = 'equal' | 'remove' | 'add';
+export type DiffKind = 'equal' | 'remove' | 'add' | 'change';
+
+export type DiffSegment = {
+  text: string;
+  changed: boolean;
+  codePointHint: string | null;
+};
 
 export type DiffRow = {
   kind: DiffKind;
@@ -6,6 +12,10 @@ export type DiffRow = {
   rightLine: number | null;
   leftText: string | null;
   rightText: string | null;
+  leftSegments: DiffSegment[];
+  rightSegments: DiffSegment[];
+  leftTerminated: boolean;
+  rightTerminated: boolean;
 };
 
 export type FileDiff = {

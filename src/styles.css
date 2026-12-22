@@ -61,6 +61,10 @@ h1 { margin: 0; color: var(--ink); font-size: clamp(25px, 4vw, 34px); letter-spa
 .file-dot { width: 7px; height: 7px; border-radius: 2px; } .file-dot.removed { background: #c47767; } .file-dot.added { background: #72a26d; }
 .diff-line { display: flex; min-height: 25px; font: 12px/1.8 var(--mono); white-space: pre; }
 .diff-line code { font: inherit; padding: 2px 10px 2px 7px; }
+.diff-line mark { color: inherit; background: #e8bd6b80; border-radius: 2px; }
+.diff-line.remove mark { background: #e2a99b; }
+.diff-line.add mark { background: #b7d6a9; }
+.missing-newline { margin-left: 8px; padding: 1px 3px; border-radius: 3px; color: #825e35; background: #f0dfc0; font: 9px/1.4 var(--mono); vertical-align: 1px; }
 .line-number { flex: 0 0 42px; padding: 2px 7px 2px 3px; color: #a1a29c; text-align: right; user-select: none; }
 .line-mark { flex: 0 0 18px; color: #9a9b94; text-align: center; user-select: none; }
 .diff-line.remove { color: #78463d; background: #fbefeb; } .diff-line.remove .line-mark { color: #a85e4c; }
