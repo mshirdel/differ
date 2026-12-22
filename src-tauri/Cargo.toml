@@ -1,6 +1,7 @@
 [package]
 name = "differ"
 version = "0.1.0"
+license = "MIT"
 description = "A local, read-only file comparison app"
 authors = ["Differ"]
 edition = "2021"

@@ -51,3 +51,7 @@ npm run tauri build
 - `src-tauri/src/` — Rust file reading, text decoding, and diff computation
 - `src-tauri/tauri.conf.json` — Tauri desktop window and build configuration
 - `docs/research/` and `research/` — platform support and framework research
+
+## License
+
+Differ is licensed under the [MIT License](LICENSE).
