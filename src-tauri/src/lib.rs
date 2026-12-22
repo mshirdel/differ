@@ -26,6 +26,30 @@ struct DiffSegment {
     code_point_hint: Option<String>,
 }
 
+struct RowSide<'a> {
+    line: Option<usize>,
+    text: Option<&'a str>,
+    terminated: bool,
+}
+
+impl<'a> RowSide<'a> {
+    fn line(number: usize, text: &'a str, terminated: bool) -> Self {
+        Self {
+            line: Some(number),
+            text: Some(text),
+            terminated,
+        }
+    }
+
+    fn empty() -> Self {
+        Self {
+            line: None,
+            text: None,
+            terminated: false,
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FileDiff {
@@ -61,12 +85,8 @@ fn compare_files(left_path: String, right_path: String) -> Result<FileDiff, Stri
             let (_, text, terminated) = &changes[index];
             rows.push(make_row(
                 "equal",
-                Some(left_line),
-                Some(right_line),
-                Some(text),
-                Some(text),
-                *terminated,
-                *terminated,
+                RowSide::line(left_line, text, *terminated),
+                RowSide::line(right_line, text, *terminated),
             ));
             left_line += 1;
             right_line += 1;
@@ -93,12 +113,8 @@ fn compare_files(left_path: String, right_path: String) -> Result<FileDiff, Stri
             let right_change = inserts[pair_index];
             rows.push(make_row(
                 "change",
-                Some(left_line),
-                Some(right_line),
-                Some(&left_change.1),
-                Some(&right_change.1),
-                left_change.2,
-                right_change.2,
+                RowSide::line(left_line, &left_change.1, left_change.2),
+                RowSide::line(right_line, &right_change.1, right_change.2),
             ));
             left_line += 1;
             right_line += 1;
@@ -106,24 +122,16 @@ fn compare_files(left_path: String, right_path: String) -> Result<FileDiff, Stri
         for change in deletes.iter().skip(paired) {
             rows.push(make_row(
                 "remove",
-                Some(left_line),
-                None,
-                Some(&change.1),
-                None,
-                change.2,
-                false,
+                RowSide::line(left_line, &change.1, change.2),
+                RowSide::empty(),
             ));
             left_line += 1;
         }
         for change in inserts.iter().skip(paired) {
             rows.push(make_row(
                 "add",
-                None,
-                Some(right_line),
-                None,
-                Some(&change.1),
-                false,
-                change.2,
+                RowSide::empty(),
+                RowSide::line(right_line, &change.1, change.2),
             ));
             right_line += 1;
         }
@@ -136,16 +144,8 @@ fn compare_files(left_path: String, right_path: String) -> Result<FileDiff, Stri
     })
 }
 
-fn make_row(
-    kind: &'static str,
-    left_line: Option<usize>,
-    right_line: Option<usize>,
-    left_text: Option<&str>,
-    right_text: Option<&str>,
-    left_terminated: bool,
-    right_terminated: bool,
-) -> DiffRow {
-    let (left_segments, right_segments) = match (left_text, right_text) {
+fn make_row(kind: &'static str, left: RowSide<'_>, right: RowSide<'_>) -> DiffRow {
+    let (left_segments, right_segments) = match (left.text, right.text) {
         (Some(left), Some(right)) if kind == "change" => inline_segments(left, right),
         (Some(left), _) => (plain_segments(left), Vec::new()),
         (_, Some(right)) => (Vec::new(), plain_segments(right)),
@@ -153,14 +153,14 @@ fn make_row(
     };
     DiffRow {
         kind,
-        left_line,
-        right_line,
-        left_text: left_text.map(str::to_owned),
-        right_text: right_text.map(str::to_owned),
+        left_line: left.line,
+        right_line: right.line,
+        left_text: left.text.map(str::to_owned),
+        right_text: right.text.map(str::to_owned),
         left_segments,
         right_segments,
-        left_terminated,
-        right_terminated,
+        left_terminated: left.terminated,
+        right_terminated: right.terminated,
     }
 }
 
