@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
-import type { FileDiff, DiffRow } from './diff';
+import type { FileDiff, DiffRow, DiffSegment } from './diff';
 import { listenForDroppedFiles } from './drop';
 
 type ViewMode = 'side-by-side' | 'unified';
@@ -122,19 +122,25 @@ export function App() {
   );
 }
 
-function Line({ number, text, kind }: { number: number | null; text: string | null; kind: string }) {
-  return <div className={`diff-line ${kind}`}><span className="line-number">{number ?? ''}</span><span className="line-mark" aria-hidden="true">{kind === 'add' ? '+' : kind === 'remove' ? '−' : ' '}</span><code>{text ?? ''}</code></div>;
+function Line({ number, text, segments, terminated, kind }: { number: number | null; text: string | null; segments: DiffSegment[]; terminated: boolean; kind: string }) {
+  return (
+    <div className={`diff-line ${kind}`}>
+      <span className="line-number">{number ?? ''}</span>
+      <span className="line-mark" aria-hidden="true">{kind === 'add' ? '+' : kind === 'remove' ? '−' : ' '}</span>
+      <code>{segments.length ? segments.map((segment, index) => segment.changed ? <mark key={index} title={`Code point ${segment.codePointHint}`}>{segment.text}</mark> : <span key={index}>{segment.text}</span>) : text ?? ''}{text !== null && !terminated && <span className="missing-newline" title="No final newline">EOF</span>}</code>
+    </div>
+  );
 }
 
 function SideBySide({ diff }: { diff: FileDiff }) {
   return (
     <section className="diff-grid" aria-label="Side-by-side diff">
-      <div className="file-pane"><div className="file-name"><span className="file-dot removed" />{displayName(diff.leftPath)}</div>{diff.rows.map((row, index) => <Line key={`l-${index}`} number={row.leftLine} text={row.leftText} kind={row.kind === 'add' ? 'empty' : row.kind} />)}</div>
-      <div className="file-pane"><div className="file-name"><span className="file-dot added" />{displayName(diff.rightPath)}</div>{diff.rows.map((row, index) => <Line key={`r-${index}`} number={row.rightLine} text={row.rightText} kind={row.kind === 'remove' ? 'empty' : row.kind} />)}</div>
+      <div className="file-pane"><div className="file-name"><span className="file-dot removed" />{displayName(diff.leftPath)}</div>{diff.rows.map((row, index) => <Line key={`l-${index}`} number={row.leftLine} text={row.leftText} segments={row.leftSegments} terminated={row.leftTerminated} kind={row.kind === 'add' ? 'empty' : row.kind === 'change' ? 'remove' : row.kind} />)}</div>
+      <div className="file-pane"><div className="file-name"><span className="file-dot added" />{displayName(diff.rightPath)}</div>{diff.rows.map((row, index) => <Line key={`r-${index}`} number={row.rightLine} text={row.rightText} segments={row.rightSegments} terminated={row.rightTerminated} kind={row.kind === 'remove' ? 'empty' : row.kind === 'change' ? 'add' : row.kind} />)}</div>
     </section>
   );
 }
 
 function Unified({ rows }: { rows: DiffRow[] }) {
-  return <section className="unified-pane" aria-label="Unified diff">{rows.map((row, index) => row.kind === 'equal' ? <Line key={index} number={row.leftLine} text={row.leftText} kind="equal" /> : row.kind === 'remove' ? <Line key={index} number={row.leftLine} text={row.leftText} kind="remove" /> : <Line key={index} number={row.rightLine} text={row.rightText} kind="add" />)}</section>;
+  return <section className="unified-pane" aria-label="Unified diff">{rows.flatMap((row, index) => row.kind === 'equal' ? [<Line key={`e-${index}`} number={row.leftLine} text={row.leftText} segments={row.leftSegments} terminated={row.leftTerminated} kind="equal" />] : row.kind === 'remove' ? [<Line key={`r-${index}`} number={row.leftLine} text={row.leftText} segments={row.leftSegments} terminated={row.leftTerminated} kind="remove" />] : row.kind === 'add' ? [<Line key={`a-${index}`} number={row.rightLine} text={row.rightText} segments={row.rightSegments} terminated={row.rightTerminated} kind="add" />] : [<Line key={`r-${index}`} number={row.leftLine} text={row.leftText} segments={row.leftSegments} terminated={row.leftTerminated} kind="remove" />, <Line key={`a-${index}`} number={row.rightLine} text={row.rightText} segments={row.rightSegments} terminated={row.rightTerminated} kind="add" />])}</section>;
 }
