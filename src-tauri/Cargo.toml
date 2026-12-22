@@ -1,0 +1,19 @@
+[package]
+name = "differ"
+version = "0.1.0"
+description = "A local, read-only file comparison app"
+authors = ["Differ"]
+edition = "2021"
+
+[lib]
+name = "differ_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+similar = "2.7"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"

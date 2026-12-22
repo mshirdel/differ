@@ -1,0 +1,100 @@
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+import type { FileDiff } from './diff';
+
+const { open, invoke, registerDrop } = vi.hoisted(() => ({
+  open: vi.fn(),
+  invoke: vi.fn(),
+  registerDrop: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+vi.mock('./drop', () => ({ listenForDroppedFiles: registerDrop }));
+
+const fixture: FileDiff = {
+  leftPath: '/work/old.txt',
+  rightPath: '/work/new.txt',
+  rows: [
+    { kind: 'equal', leftLine: 1, rightLine: 1, leftText: 'same', rightText: 'same' },
+    { kind: 'remove', leftLine: 2, rightLine: null, leftText: 'before', rightText: null },
+    { kind: 'add', leftLine: null, rightLine: 2, leftText: null, rightText: 'after' },
+  ],
+};
+
+describe('file comparison', () => {
+  afterEach(cleanup);
+
+  beforeEach(() => {
+    open.mockReset();
+    invoke.mockReset().mockResolvedValue(fixture);
+    registerDrop.mockReset().mockImplementation(() => Promise.resolve(() => {}));
+  });
+
+  it('opens two local files and starts in a side-by-side diff', async () => {
+    const user = userEvent.setup();
+    open.mockResolvedValueOnce('/work/old.txt').mockResolvedValueOnce('/work/new.txt');
+    render(<App />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Choose files' })[0]);
+
+    expect(invoke).toHaveBeenCalledWith('compare_files', {
+      leftPath: '/work/old.txt',
+      rightPath: '/work/new.txt',
+    });
+    expect(await screen.findByRole('heading', { name: 'old.txt new.txt' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Side-by-side diff' })).toBeInTheDocument();
+    expect(screen.getByText('before')).toBeInTheDocument();
+    expect(screen.getByText('after')).toBeInTheDocument();
+  });
+
+  it('switches the same comparison to unified view', async () => {
+    const user = userEvent.setup();
+    open.mockResolvedValueOnce('/work/old.txt').mockResolvedValueOnce('/work/new.txt');
+    render(<App />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Choose files' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Unified' }));
+
+    expect(screen.getByRole('region', { name: 'Unified diff' })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Unified diff' })).getByText('before')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Unified diff' })).getByText('after')).toBeInTheDocument();
+  });
+
+  it('opens a dropped pair of files', async () => {
+    render(<App />);
+    await waitFor(() => expect(registerDrop).toHaveBeenCalledOnce());
+    const onDrop = registerDrop.mock.calls[0][0] as (paths: string[]) => void;
+    onDrop(['/work/old.txt', '/work/new.txt']);
+
+    expect(await screen.findByRole('heading', { name: 'old.txt new.txt' })).toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledWith('compare_files', {
+      leftPath: '/work/old.txt',
+      rightPath: '/work/new.txt',
+    });
+  });
+
+  it('shows a clear error when a selected file is unsupported', async () => {
+    const user = userEvent.setup();
+    open.mockResolvedValueOnce('/work/image.png').mockResolvedValueOnce('/work/new.txt');
+    invoke.mockRejectedValueOnce('Unsupported file: image.png is not valid text.');
+    render(<App />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Choose files' })[0]);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('image.png is not valid text');
+    expect(screen.getByText(/Your files were not changed/)).toBeInTheDocument();
+  });
+
+  it('requires exactly two dropped files', async () => {
+    render(<App />);
+    await waitFor(() => expect(registerDrop).toHaveBeenCalledOnce());
+    const onDrop = registerDrop.mock.calls[0][0] as (paths: string[]) => void;
+    onDrop(['/work/only.txt']);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Drop exactly two files');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
